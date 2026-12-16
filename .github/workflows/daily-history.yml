@@ -12,8 +12,8 @@ on:
         description: 'Days to backfill (0-60). Days already saved are skipped.'
         default: '0'
 
-permissions:
-  contents: write   # only to commit data/*.json in this repo
+# Least privilege: nothing by default; the job below may only write this repo's contents.
+permissions: {}
 
 concurrency:
   group: daily-history
@@ -23,9 +23,11 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: write   # only to commit data/*.json in this repo
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5   # v4.3.1, pinned by commit
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0, pinned by commit
         with:
           node-version: '22'
       - name: Compute 00:00 UTC history from Deribit public data
