@@ -1,0 +1,42 @@
+name: Daily Expiry history (00:00 UTC)
+
+on:
+  schedule:
+    # GitHub often starts scheduled jobs late. The data is always cut at 00:00 UTC exactly,
+    # and the 03:17 run is a safety net that does nothing if the day is already saved.
+    - cron: '0 0 * * *'
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+    inputs:
+      backfill:
+        description: 'Days to backfill (0-60). Days already saved are skipped.'
+        default: '0'
+
+permissions:
+  contents: write   # only to commit data/*.json in this repo
+
+concurrency:
+  group: daily-history
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Compute 00:00 UTC history from Deribit public data
+        env:
+          BACKFILL: ${{ github.event.inputs.backfill || '0' }}
+        run: node scripts/build-history.mjs --backfill="$BACKFILL"
+      - name: Commit data
+        run: |
+          git config user.name "option-pulse-history-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/
+          if git diff --cached --quiet; then echo "No new data"; exit 0; fi
+          git commit -m "Expiry history $(date -u +%Y-%m-%d)"
+          git push
