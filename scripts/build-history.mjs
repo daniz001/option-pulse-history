@@ -241,6 +241,13 @@ function nearestExpiryPoint(rows, asOf, spot) {
       }
     }
   }
+  // How many equal-sized fills would carry the same premium: low when one or two trades dominate.
+  let premium = 0, squares = 0;
+  for (const c of slice) {
+    const value = c.entry * c.qty;
+    if (value > 0) { premium += value; squares += value * value; }
+  }
+  const effective = squares ? Math.round(10 * premium * premium / squares) / 10 : 0;
   const peak = side => {
     if (all.missingIv[side]) return null;
     const metadata = [...all.gamma[side].values()].filter(g => g.qty && g.T > 0);
@@ -252,10 +259,26 @@ function nearestExpiryPoint(rows, asOf, spot) {
   const { combinedBE, bands } = portfolioExpiryLevels(all.pay, spot);
   const long = peak('long'), short = peak('short');
   return { t: expiry, roots: branchPrices(bands), bands, combinedBE, bounds: expiryBoxBounds({ combinedBE }),
-    boxBasis: 'portfolio-buy-sell-v3', count: all.counts.fills,
+    boxBasis: 'portfolio-buy-sell-v3', count: all.counts.fills, effective,
     long: long?.price ?? null, short: short?.price ?? null, longGamma: long?.value ?? null, shortGamma: short?.value ?? null,
     coverage: { ...all.counts }, missingPremium: all.counts.fills - all.counts.priced,
     missingIV: Number(all.missingIv.long) + Number(all.missingIv.short), partial: false, asOf };
+}
+
+/* Premium per group over ALL expiries in the window, as the app's P&L chart shows it (Pulse V7.9+):
+   total USD, the time-value part (premium minus in-the-money value at each fill's index), and fills. */
+function premiumGroups(rows) {
+  const groups = {};
+  for (const key of ['bc', 'sc', 'bp', 'sp']) groups[key] = { usd: 0, time: 0, fills: 0 };
+  for (const c of rows) {
+    const value = premiumUsdValue(c.name, c.price, c.qty, c.index);
+    if (value == null) continue;
+    const group = groups[(c.side === 'short' ? 's' : 'b') + (c.type === 'call' ? 'c' : 'p')];
+    const intrinsic = c.index > 0 ? Math.max(0, c.type === 'call' ? c.index - c.strike : c.strike - c.index) * c.qty : 0;
+    group.usd += value; group.time += Math.max(0, value - intrinsic); group.fills++;
+  }
+  for (const group of Object.values(groups)) { group.usd = Math.round(group.usd); group.time = Math.round(group.time); }
+  return groups;
 }
 
 /* ------------------------------ one midnight ------------------------------ */
@@ -284,11 +307,11 @@ function buildDay(trades, asOf, markIv, debug = null) {
     for (const t of trades) {
       if (t.ts < asOf - dur || t.ts > asOf || !(t.expiryTs > asOf) || mixed(t.structureKey)) continue;
       rows.push({ name: t.name, type: t.type, strike: t.strike, expiryTs: t.expiryTs, created: t.ts,
-        side: t.dir === 'sell' ? 'short' : 'long', qty: t.amount,
+        side: t.dir === 'sell' ? 'short' : 'long', qty: t.amount, price: t.price, index: t.index,
         entry: premiumUsdValue(t.name, t.price, 1, t.index), iv: ivOf(t.name) });
     }
     if (debug) debug[key] = rows;
-    windows[key] = { fills: rows.length, point: nearestExpiryPoint(rows, asOf, spot) };
+    windows[key] = { fills: rows.length, point: nearestExpiryPoint(rows, asOf, spot), premium: premiumGroups(rows) };
   }
   return { asOf, date: new Date(asOf).toISOString().slice(0, 10), spot, ivSource: markIv ? 'mark' : 'trade', windows };
 }
@@ -302,18 +325,28 @@ async function main() {
     let doc;
     try { doc = JSON.parse(await readFile(file, 'utf8')); } catch { doc = null; }
     if (!doc || doc.format !== FORMAT) doc = { format: FORMAT, currency: ccy, windows: Object.keys(WINDOWS), days: [] };
-    const have = new Set(doc.days.map(d => d.asOf));
+    const have = new Map(doc.days.map(d => [d.asOf, d]));
+    const complete = d => d && Object.values(d.windows).every(w => w.premium);
     const lookback = Math.max(3, BACKFILL);
     const targets = [];
-    for (let i = lookback - 1; i >= 0; i--) { const t = today - i * DAY; if (!have.has(t)) targets.push(t); }
+    for (let i = lookback - 1; i >= 0; i--) { const t = today - i * DAY; if (!complete(have.get(t))) targets.push(t); }
     if (!targets.length) { console.log(ccy + ': up to date'); continue; }
     console.log(ccy + ': computing ' + targets.map(t => new Date(t).toISOString().slice(0, 10)).join(', '));
-    const markIv = now - today < LIVE_MARK_IV_HOURS * HOUR && targets.includes(today) ? await fetchMarkIv(ccy) : null;
+    const markIv = now - today < LIVE_MARK_IV_HOURS * HOUR && !have.has(today) ? await fetchMarkIv(ccy) : null;
     const trades = await fetchTrades(ccy, targets[0] - MAX_WINDOW - HOUR, targets[targets.length - 1]);
     console.log(ccy + ': ' + trades.length + ' trades fetched');
     for (const asOf of targets) {
       const day = buildDay(trades, asOf, asOf === today ? markIv : null);
       if (!Object.values(day.windows).some(w => w.point)) { console.log('  ' + day.date + ': no fills, skipped'); continue; }
+      const saved = have.get(asOf);
+      if (saved) {   // saved before premiums were recorded: add the new fields and leave the saved levels alone
+        for (const [key, w] of Object.entries(saved.windows)) {
+          w.premium = day.windows[key].premium;
+          if (w.point && day.windows[key].point?.t === w.point.t) w.point.effective = day.windows[key].point.effective;
+        }
+        console.log('  ' + day.date + ': premiums added');
+        continue;
+      }
       doc.days.push(day);
       const p = day.windows['1d'].point;
       console.log('  ' + day.date + ' spot ' + day.spot + ' · 1D fills ' + day.windows['1d'].fills +
@@ -325,6 +358,6 @@ async function main() {
     await writeFile(file, JSON.stringify(doc) + '\n');
   }
 }
-export { buildDay, fetchTrades, nearestExpiryPoint, WINDOWS };
+export { buildDay, premiumGroups, fetchTrades, nearestExpiryPoint, WINDOWS };
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
   main().catch(e => { console.error(e); process.exit(1); });
