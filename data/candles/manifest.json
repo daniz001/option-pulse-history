@@ -1,0 +1,135 @@
+{
+ "format": "pulse-candles-manifest-v1",
+ "until": 1798419600000,
+ "files": [
+  {
+   "name": "BTC-2018.json",
+   "ccy": "BTC",
+   "t0": 1534240800000,
+   "n": 3350,
+   "sha256": "f33a2ce81007167c098765c34bf5cb025d1806dbfbe4a7ca6f7e959085edc5aa"
+  },
+  {
+   "name": "BTC-2019.json",
+   "ccy": "BTC",
+   "t0": 1546300800000,
+   "n": 8760,
+   "sha256": "b1253dd95d116d88ffd48b8fd93c1efc8403f4d4725403ec4974477fcbd8f682"
+  },
+  {
+   "name": "BTC-2020.json",
+   "ccy": "BTC",
+   "t0": 1577836800000,
+   "n": 8784,
+   "sha256": "806a16ea175e92ca4d24a2a2e80e349ff40870cb63cc85f2732b70f009d84bdd"
+  },
+  {
+   "name": "BTC-2021.json",
+   "ccy": "BTC",
+   "t0": 1609459200000,
+   "n": 8760,
+   "sha256": "852ef1173cb4566c7238593fba99a08f2cb94f970704b7ab56fb176ff656d8ba"
+  },
+  {
+   "name": "BTC-2022.json",
+   "ccy": "BTC",
+   "t0": 1640995200000,
+   "n": 8760,
+   "sha256": "a257f79014cb41776d03b1ac70e8e34611217b255fa801fef99ad8285bcff641"
+  },
+  {
+   "name": "BTC-2023.json",
+   "ccy": "BTC",
+   "t0": 1672531200000,
+   "n": 8760,
+   "sha256": "a77147cd03c4a796248619aee637c656a8a2e00fb93dd26fd39ba77b8ea27139"
+  },
+  {
+   "name": "BTC-2024.json",
+   "ccy": "BTC",
+   "t0": 1704067200000,
+   "n": 8784,
+   "sha256": "17e93dfb194452186085ab12f7753461a17e8db8cf7e32832921d908d1c3899d"
+  },
+  {
+   "name": "BTC-2025.json",
+   "ccy": "BTC",
+   "t0": 1735689600000,
+   "n": 8760,
+   "sha256": "18d04cd416f5358f95da7f376fef96ecc786825aa152a81a191c2973d8c78412"
+  },
+  {
+   "name": "BTC-2026.json",
+   "ccy": "BTC",
+   "t0": 1767225600000,
+   "n": 8665,
+   "sha256": "3e5e8051286eacaa647b977a61e353d21d53c0c4e261d04b7a798ef24c4b09ec"
+  },
+  {
+   "name": "ETH-2019.json",
+   "ccy": "ETH",
+   "t0": 1552568400000,
+   "n": 7019,
+   "sha256": "15f10ddee8ce2406a52474bc53ab9b7bf8ffbc9405922d387fdfdf6c1333fbf8"
+  },
+  {
+   "name": "ETH-2020.json",
+   "ccy": "ETH",
+   "t0": 1577836800000,
+   "n": 8784,
+   "sha256": "addeb7190d0ef75fd4045656ffcae9735163131c0d84f51498cccb5fd03dfcad"
+  },
+  {
+   "name": "ETH-2021.json",
+   "ccy": "ETH",
+   "t0": 1609459200000,
+   "n": 8760,
+   "sha256": "b462209cde55d058b54332d21e5908e1281d882045ea7e03c67bd76065f4e9f2"
+  },
+  {
+   "name": "ETH-2022.json",
+   "ccy": "ETH",
+   "t0": 1640995200000,
+   "n": 8760,
+   "sha256": "ccc45008f5929aec04ec0822aeacbed9341353cf8df61b99711f27b9eb4e8704"
+  },
+  {
+   "name": "ETH-2023.json",
+   "ccy": "ETH",
+   "t0": 1672531200000,
+   "n": 8760,
+   "sha256": "d210be6a29eccf957f0815a0d196bd8ed96d5665a99ab27a16bc0a7faa62c299"
+  },
+  {
+   "name": "ETH-2024.json",
+   "ccy": "ETH",
+   "t0": 1704067200000,
+   "n": 8784,
+   "sha256": "51be0f375782c5965897fa4d2a12504e039b58a2c0725cd36b5d09dac9afaf1b"
+  },
+  {
+   "name": "ETH-2025.json",
+   "ccy": "ETH",
+   "t0": 1735689600000,
+   "n": 8760,
+   "sha256": "a6b0f687b21132a829a5c13d15c91a4e6d06e12cee760f53aa8f74f679134e48"
+  },
+  {
+   "name": "ETH-2026.json",
+   "ccy": "ETH",
+   "t0": 1767225600000,
+   "n": 8665,
+   "sha256": "3c1873d23191f3a0523e7bb71c3af8245efa2044d0affbfbcfcf926eec295235"
+  }
+ ],
+ "score": {
+  "rule": "similar-cases-1",
+  "since": 1798416000000,
+  "until": 1798419600000,
+  "hours": 0,
+  "right": 0,
+  "up": 0,
+  "closes": 0,
+  "inRange80": 0
+ }
+}

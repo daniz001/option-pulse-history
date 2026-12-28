@@ -1,0 +1,37 @@
+name: Weekly 1-hour candles
+
+on:
+  schedule:
+    # Monday; the Tuesday run is a safety net that only adds one more day.
+    - cron: '23 4 * * 1'
+    - cron: '23 4 * * 2'
+  workflow_dispatch: {}
+
+# Least privilege: nothing by default; the job below may only write this repo's contents.
+permissions: {}
+
+concurrency:
+  group: daily-history          # same group as the daily job, so the two never push at the same time
+  cancel-in-progress: false
+
+jobs:
+  candles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write   # only to commit data/candles/ in this repo
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5   # v4.3.1, pinned by commit
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0, pinned by commit
+        with:
+          node-version: '22'
+      - name: Add closed candles from Deribit public data and update the score
+        run: node scripts/update-candles.mjs
+      - name: Commit data
+        run: |
+          git config user.name "option-pulse-history-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/candles/
+          if git diff --cached --quiet; then echo "No new data"; exit 0; fi
+          git commit -m "1-hour candles $(date -u +%Y-%m-%d)"
+          git push
