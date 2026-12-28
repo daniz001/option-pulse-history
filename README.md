@@ -12,3 +12,13 @@ Daily **00:00 UTC** history for the Option Pulse **Expiry** chart, computed by a
 Pulse (V7.7 and later) reads `https://raw.githubusercontent.com/daniz001/option-pulse-history/main/data/<CCY>.json`, so this repository must stay **public**. If GitHub can't be reached, the app works exactly like V7.6.
 
 Local run: `node scripts/build-history.mjs --backfill=30` (Node 20+).
+
+## 1-hour candles for "similar past cases" (Pulse V7.16 and later)
+
+- `data/candles/` holds every closed 1-hour candle of Deribit's BTC and ETH perpetuals (BTC from August 2018, ETH from March 2019), one file per coin and year. Prices are stored as differences in 1/100 dollars to keep the files small. `manifest.json` lists the files with their SHA-256 checksums, and Pulse only uses a file that matches its checksum.
+- `scripts/update-candles.mjs` adds the new closed hours. It stops without saving when an hour is missing, a price is impossible, a saved file is damaged, or saved hours no longer agree with Deribit. Finished years are never rewritten.
+- `scripts/pattern-core.mjs` is copied from Pulse and holds the rule that Pulse uses. The job replays it for every hour since 28 December 2026 and stores in `manifest.json` how often the majority of the 25 similar cases was right after 12 hours, how often "always up" was right, and how many closes landed in the 80% range.
+- In a replay of 2025 and 2026 the majority side was right 51.4% of the time and "always up" 50.8%, which is within chance. The candles that Pulse draws are an example, not a prediction.
+- `.github/workflows/weekly-candles.yml` runs every Monday at 04:23 UTC, with a second run on Tuesday. Run it by hand under **Actions → Weekly 1-hour candles → Run workflow**.
+
+Local run: `node scripts/update-candles.mjs` (Node 20+).
