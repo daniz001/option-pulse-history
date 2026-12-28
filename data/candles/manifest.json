@@ -1,6 +1,6 @@
 {
  "format": "pulse-candles-manifest-v1",
- "until": 1798419600000,
+ "until": 1798462800000,
  "files": [
   {
    "name": "BTC-2018.json",
@@ -62,8 +62,8 @@
    "name": "BTC-2026.json",
    "ccy": "BTC",
    "t0": 1767225600000,
-   "n": 8665,
-   "sha256": "3e5e8051286eacaa647b977a61e353d21d53c0c4e261d04b7a798ef24c4b09ec"
+   "n": 8677,
+   "sha256": "b2cb7886d13c44d72c98c02507c427659c6de84c3995fbbc709e7a7fad3a152b"
   },
   {
    "name": "ETH-2019.json",
@@ -118,18 +118,18 @@
    "name": "ETH-2026.json",
    "ccy": "ETH",
    "t0": 1767225600000,
-   "n": 8665,
-   "sha256": "3c1873d23191f3a0523e7bb71c3af8245efa2044d0affbfbcfcf926eec295235"
+   "n": 8677,
+   "sha256": "57a7ec4b2459bf3202c3bfdee167324296f322ff6d80b4c1cdae9ca55d8af12b"
   }
  ],
  "score": {
   "rule": "similar-cases-1",
   "since": 1798416000000,
-  "until": 1798419600000,
-  "hours": 0,
+  "until": 1798462800000,
+  "hours": 4,
   "right": 0,
   "up": 0,
-  "closes": 0,
-  "inRange80": 0
+  "closes": 46,
+  "inRange80": 32
  }
 }
