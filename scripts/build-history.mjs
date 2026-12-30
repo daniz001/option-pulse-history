@@ -258,9 +258,15 @@ function nearestExpiryPoint(rows, asOf, spot) {
   };
   const { combinedBE, bands } = portfolioExpiryLevels(all.pay, spot);
   const long = peak('long'), short = peak('short');
+  // Total gamma (Pulse V7.20): bought and sold, calls and puts, all added up as one level.
+  // An IV of 0 (floored to 1%) means the exchange had none; its fake spike would win, so it is left out here.
+  all.gamma.total = new Map([...all.gamma.long, ...all.gamma.short].filter(([, g]) => g.iv > .01).map(([key, g]) => [key, { ...g, qty: Math.abs(g.qty) }]));
+  all.missingIv.total = all.missingIv.long || all.missingIv.short;
+  const total = peak('total');
   return { t: expiry, roots: branchPrices(bands), bands, combinedBE, bounds: expiryBoxBounds({ combinedBE }),
     boxBasis: 'portfolio-buy-sell-v3', count: all.counts.fills, effective,
     long: long?.price ?? null, short: short?.price ?? null, longGamma: long?.value ?? null, shortGamma: short?.value ?? null,
+    total: total?.price ?? null, totalGamma: total?.value ?? null,
     coverage: { ...all.counts }, missingPremium: all.counts.fills - all.counts.priced,
     missingIV: Number(all.missingIv.long) + Number(all.missingIv.short), partial: false, asOf };
 }
@@ -316,6 +322,18 @@ function buildDay(trades, asOf, markIv, debug = null) {
   return { asOf, date: new Date(asOf).toISOString().slice(0, 10), spot, ivSource: markIv ? 'mark' : 'trade', windows };
 }
 
+/* Fields introduced after a day was saved. Values that are already there never change. */
+function addNewFields(saved, day) {
+  for (const [key, w] of Object.entries(saved.windows)) {
+    const next = day.windows[key];
+    w.premium ??= next.premium;
+    if (!w.point) continue;
+    const same = next.point?.t === w.point.t ? next.point : null;
+    if (same) w.point.effective ??= same.effective;
+    if (!('total' in w.point)) { w.point.total = same?.total ?? null; w.point.totalGamma = same?.totalGamma ?? null; }
+  }
+}
+
 /* ------------------------------ main ------------------------------ */
 async function main() {
   const now = Date.now(), today = Math.floor(now / DAY) * DAY;
@@ -326,7 +344,7 @@ async function main() {
     try { doc = JSON.parse(await readFile(file, 'utf8')); } catch { doc = null; }
     if (!doc || doc.format !== FORMAT) doc = { format: FORMAT, currency: ccy, windows: Object.keys(WINDOWS), days: [] };
     const have = new Map(doc.days.map(d => [d.asOf, d]));
-    const complete = d => d && Object.values(d.windows).every(w => w.premium);
+    const complete = d => d && Object.values(d.windows).every(w => w.premium && (!w.point || 'total' in w.point));
     const lookback = Math.max(3, BACKFILL);
     const targets = [];
     for (let i = lookback - 1; i >= 0; i--) { const t = today - i * DAY; if (!complete(have.get(t))) targets.push(t); }
@@ -339,12 +357,9 @@ async function main() {
       const day = buildDay(trades, asOf, asOf === today ? markIv : null);
       if (!Object.values(day.windows).some(w => w.point)) { console.log('  ' + day.date + ': no fills, skipped'); continue; }
       const saved = have.get(asOf);
-      if (saved) {   // saved before premiums were recorded: add the new fields and leave the saved levels alone
-        for (const [key, w] of Object.entries(saved.windows)) {
-          w.premium = day.windows[key].premium;
-          if (w.point && day.windows[key].point?.t === w.point.t) w.point.effective = day.windows[key].point.effective;
-        }
-        console.log('  ' + day.date + ': premiums added');
+      if (saved) {   // saved before a field was recorded: add the new fields and leave the saved levels alone
+        addNewFields(saved, day);
+        console.log('  ' + day.date + ': new fields added');
         continue;
       }
       doc.days.push(day);
@@ -358,6 +373,6 @@ async function main() {
     await writeFile(file, JSON.stringify(doc) + '\n');
   }
 }
-export { buildDay, premiumGroups, fetchTrades, nearestExpiryPoint, premiumUsdValue, quoteCurrency, WINDOWS };
+export { addNewFields, buildDay, premiumGroups, fetchTrades, nearestExpiryPoint, premiumUsdValue, quoteCurrency, WINDOWS };
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
   main().catch(e => { console.error(e); process.exit(1); });

@@ -6,6 +6,7 @@ Daily **00:00 UTC** history for the Option Pulse **Expiry** chart, computed by a
 - It covers the app's default selection: fill windows 1H, 2H, 4H, 1D, 2D, 1W, All expiries, no other filters, no edited legs, "Spreads out".
 - `data/BTC.json` and `data/ETH.json` hold one record per day (about 4–5 KB/day, older than 400 days trimmed).
 - Each window also stores `premium` for BC, SC, BP and SP (total USD, time value and fills, over all expiries), and each point stores `effective`: how many equal-sized fills would carry the same premium. Days saved before these fields existed get them on the next run that covers them, and their saved levels are left unchanged.
+- Each point also stores `total` (Pulse V7.20): the price where the gamma of all fills together, bought and sold, calls and puts, is largest. Days saved before 30 December 2026 got it afterwards from the same public trades, using trade IV. Their other levels did not change.
 - Days computed live use Deribit mark IV for Gamma. Backfilled days use each instrument's last trade IV before midnight (`"ivSource": "trade"`). Bands and boxes don't use IV.
 - `.github/workflows/daily-history.yml` runs at 00:00 UTC, with a 03:17 UTC safety run that does nothing if the day is already saved. Run it by hand under **Actions → Daily Expiry history → Run workflow** (optional backfill of up to 60 days).
 
