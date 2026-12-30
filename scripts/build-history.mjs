@@ -358,6 +358,6 @@ async function main() {
     await writeFile(file, JSON.stringify(doc) + '\n');
   }
 }
-export { buildDay, premiumGroups, fetchTrades, nearestExpiryPoint, WINDOWS };
+export { buildDay, premiumGroups, fetchTrades, nearestExpiryPoint, premiumUsdValue, quoteCurrency, WINDOWS };
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
   main().catch(e => { console.error(e); process.exit(1); });
