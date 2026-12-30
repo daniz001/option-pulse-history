@@ -22,3 +22,12 @@ Local run: `node scripts/build-history.mjs --backfill=30` (Node 20+).
 - `.github/workflows/weekly-candles.yml` runs every Monday at 04:23 UTC, with a second run on Tuesday. Run it by hand under **Actions → Weekly 1-hour candles → Run workflow**.
 
 Local run: `node scripts/update-candles.mjs` (Node 20+).
+
+## Flow reading and week totals (Pulse V7.19 and later)
+
+- `scripts/build-flow.mjs` runs after the Expiry history in the same nightly job, in its own step.
+- `data/flow-<CCY>.json` keeps one flow pressure reading per 00:00 UTC (tilt, lean and the price at that moment). Pulse uses it to score the reading after 24 and 72 hours. Saved days are never changed, and a missed night is filled in for up to 3 days.
+- `data/week-<CCY>.json` holds the last 7 days of fills added up per option and side. It is replaced every night. Pulse adds today's fills to compare a week of trades with the last 24 hours on the Expiry chart.
+- `scripts/flow-core.mjs` is copied from Pulse and holds the rule. If the rule changes, give it a new name and start a new flow file, so two rules are never scored together.
+
+Local run: `node scripts/build-flow.mjs` (Node 20+).
