@@ -1,4 +1,4 @@
-/* Copied from Pulse V7.16 by its build, so that the weekly score replays exactly what the app shows. Do not edit here. */
+/* Copied from Pulse V7.23 by its build, so that the weekly score replays exactly what the app shows. Do not edit here. */
 const CANDLE_HOUR = 3600000;
 function normCdf(x) {
   // Abramowitz & Stegun 7.1.26 applied to the error function (max error ~7.5e-8)
@@ -50,10 +50,11 @@ function forecastCandles(ccy, candles, price, now) {
   return out;
 }
 /* ============================ V7.16: similar past cases ============================
-   The shape of the last 24 hourly closes is compared with every earlier 24-hour stretch of BTC and ETH
-   (Deribit perpetual candles saved in the GitHub history repository). The 25 closest stretches, at least 12 hours
-   apart, are the similar cases. "N of 25 were higher" counts their closes 12 hours later. The drawn candles are what
-   followed ONE of those cases, resized to the movement expected now: an example, not a prediction. */
+   V7.23: BTC and ETH share one past moment. The shapes of the last 24 hourly closes of BOTH coins are compared with every
+   earlier moment since March 2019, when both had candles (Deribit perpetuals, saved in the GitHub history repository). The
+   25 closest moments, at least 12 hours apart, are the similar cases. "N of 25 were higher" counts that coin's own closes 12
+   hours later. The drawn candles are what each coin did after ONE of those moments, resized to the movement expected now:
+   an example, not a prediction. One moment for both keeps the two charts as consistent as real prices are. */
 const PATTERN_SPAN = 24, PATTERN_CASES = 25, PATTERN_APART = 12, PATTERN_FORMAT = 'pulse-candles-1h-v1';
 /* File: four whole-number columns in 1/perUnit dollars: open minus previous close, close minus open, upper wick, lower wick. */
 function decodePatternFile(text, ccy) {
@@ -83,16 +84,16 @@ function patternCoin(ccy, files) {
   for (let i = 0; i < n; i++) { coin.logClose[i] = Math.log(coin.c[i]); coin.ranges[i + 1] = coin.ranges[i] + Math.max(Math.log(coin.h[i] / coin.l[i]), 2e-4); }
   return coin;
 }
-/* Row i of a coin = the moment candle i opens: the shape uses candles before i, the outcome candle i and later. */
+/* One entry per hour in which both coins have history. Row i of a coin = the moment candle i opens: the shape uses candles
+   before i, the outcome candle i and later. An entry holds the BTC shape followed by the ETH shape. */
 function patternLibrary(coins) {
-  const size = coins.reduce((s, c) => s + c.n, 0), lib = { coins, shape: new Float32Array(size * PATTERN_SPAN), hour: new Int32Array(size), coin: new Uint8Array(size), row: new Int32Array(size), n: 0, plans: new Map() };
-  const first = coins.map(c => c.t0 / CANDLE_HOUR), end = Math.max(...coins.map((c, j) => first[j] + c.n));
-  for (let hour = Math.min(...first); hour < end; hour++) for (let j = 0; j < coins.length; j++) {
-    const c = coins[j], i = hour - first[j];
-    if (i < 168 || i + FORECAST_HOURS + 1 > c.n) continue;          // 168 earlier hours are needed to resize the case
-    const now = c.logClose[i - 1], scale = PATTERN_SPAN / (c.ranges[i] - c.ranges[i - PATTERN_SPAN]);
-    for (let m = 0; m < PATTERN_SPAN; m++) lib.shape[lib.n * PATTERN_SPAN + m] = (c.logClose[i - m - 2] - now) * scale;
-    lib.hour[lib.n] = hour; lib.coin[lib.n] = j; lib.row[lib.n++] = i;
+  coins = ['BTC', 'ETH'].map(ccy => coins.find(c => c.ccy === ccy));
+  const first = coins.map(c => c.t0 / CANDLE_HOUR);
+  const from = Math.max(...first) + 168, to = Math.min(...coins.map((c, j) => first[j] + c.n - FORECAST_HOURS - 1)), n = Math.max(0, to - from + 1);   // 168 earlier hours are needed to resize the case
+  const lib = { coins, first, from, n, shape: new Float32Array(n * PATTERN_SPAN * 2), plans: new Map() };
+  for (let r = 0, p = 0; r < n; r++) for (let j = 0; j < 2; j++) {
+    const c = coins[j], i = from + r - first[j], now = c.logClose[i - 1], scale = PATTERN_SPAN / (c.ranges[i] - c.ranges[i - PATTERN_SPAN]);
+    for (let m = 0; m < PATTERN_SPAN; m++) lib.shape[p++] = (c.logClose[i - m - 2] - now) * scale;
   }
   return lib;
 }
@@ -103,18 +104,18 @@ function patternShape(candles, hour) {
   let range = 0; for (let i = 1; i <= last; i++) range += Math.max(Math.log(closed[i].h / closed[i].l), 2e-4);
   return Float32Array.from({ length: PATTERN_SPAN }, (_, m) => Math.log(closed[last - m - 1].c / closed[last].c) * PATTERN_SPAN / range);
 }
-function similarCases(lib, shape, hour) {
-  // Only cases that ended a full day earlier, so their outcome was known and they do not overlap the last 24 hours.
-  const limit = hour / CANDLE_HOUR - PATTERN_SPAN;
-  let n = 0, top = lib.n; while (n < top) { const mid = (n + top) >> 1; if (lib.hour[mid] <= limit) n = mid + 1; else top = mid; }
-  const gaps = new Float32Array(n);
-  for (let r = 0, p = 0; r < n; r++) { let sum = 0; for (let m = 0; m < PATTERN_SPAN; m++) { const d = shape[m] - lib.shape[p++]; sum += d * d; } gaps[r] = sum; }
+/* The 25 closest past moments (as hours since 1970), closest first. The gaps of both coins count equally. */
+function similarCases(lib, shapes, hour) {
+  // Only moments a full day earlier, so their outcome was known and they do not overlap the last 24 hours.
+  const n = Math.max(0, Math.min(lib.n, hour / CANDLE_HOUR - PATTERN_SPAN - lib.from + 1)), size = PATTERN_SPAN * 2, gaps = new Float32Array(n), shape = new Float32Array(size);
+  shape.set(shapes[0]); shape.set(shapes[1], PATTERN_SPAN);
+  for (let r = 0, p = 0; r < n; r++) { let sum = 0; for (let m = 0; m < size; m++) { const d = shape[m] - lib.shape[p++]; sum += d * d; } gaps[r] = sum; }
   const sorted = gaps.slice().sort();
   for (let take = PATTERN_CASES * 10; ; take *= 8) {               // neighbouring hours look alike, so start with a longer list
     const cut = sorted[Math.min(take, n) - 1], near = [], out = [];
     for (let r = 0; r < n; r++) if (gaps[r] <= cut) near.push(r);
     near.sort((a, b) => gaps[a] - gaps[b] || a - b);
-    for (const r of near) if (out.every(q => Math.abs(lib.hour[q] - lib.hour[r]) >= PATTERN_APART) && out.push(r) === PATTERN_CASES) return out;
+    for (const r of near) if (out.every(q => Math.abs(q - r) >= PATTERN_APART) && out.push(r) === PATTERN_CASES) return out.map(q => q + lib.from);
     if (!(take < n)) return null;
   }
 }
@@ -132,22 +133,28 @@ function casePath(coin, row, sized) {
     open = close; return candle;
   });
 }
-/* One plan per clock hour. To keep the picture steady the same case continues hour by hour. A new one is taken at 00:00 and
-   12:00 UTC, when most cases clearly switch side (15 of 25 either way), or when the old one would end on the other side. */
-function patternPlan(lib, ccy, candles, hour) {
-  const key = ccy + hour;
-  if (lib.plans.has(key)) return lib.plans.get(key);
-  const shape = patternShape(candles, hour), sized = shape && forecastCandles(ccy, candles, 1, hour), cases = sized && similarCases(lib, shape, hour);
+/* One plan per clock hour for both coins together; candles = { BTC: [...], ETH: [...] }. The drawn side is the majority of the
+   50 outcomes (25 per coin). To keep the picture steady the same moment continues hour by hour. A new one is taken at 00:00
+   and 12:00 UTC, when most outcomes clearly switch side (30 of 50 either way), or when the old one would end on the other
+   side. settled = false: the last hour is not final yet, so the plan is not kept. */
+function patternPlan(lib, candles, hour, settled = true) {
+  if (lib.plans.has(hour)) return lib.plans.get(hour);
+  const shapes = lib.coins.map(c => patternShape(candles[c.ccy], hour)), sized = lib.coins.map(c => forecastCandles(c.ccy, candles[c.ccy], 1, hour));
+  const cases = shapes.every(Boolean) && sized.every(Boolean) && similarCases(lib, shapes, hour);
   if (!cases) return null;
-  const higher = cases.filter(r => { const c = lib.coins[lib.coin[r]], i = lib.row[r]; return c.logClose[i + 11] > c.logClose[i - 1]; }).length;
-  const before = hour % (12 * CANDLE_HOUR) ? patternPlan(lib, ccy, candles, hour - CANDLE_HOUR) : null;
-  const up = higher >= 15 || (higher > 10 && (before ? before.up : higher >= 13));
-  const draw = (coin, row) => { const path = casePath(coin, row, sized); return path && { coin, row, path, fits: path.at(-1).c > 0 === up }; };
-  let pick = before && before.up === up ? draw(before.coin, before.row + 1) : null;
-  if (!pick?.fits) { const all = cases.map(r => draw(lib.coins[lib.coin[r]], lib.row[r])).filter(Boolean); pick = all.find(p => p.fits) || all[0]; }
+  const higher = lib.coins.map((c, j) => cases.filter(at => c.logClose[at - lib.first[j] + 11] > c.logClose[at - lib.first[j] - 1]).length), all = higher[0] + higher[1];
+  const before = hour % (12 * CANDLE_HOUR) ? patternPlan(lib, candles, hour - CANDLE_HOUR) : null;
+  const up = all >= 30 || (all > 20 && (before ? before.up : all > 25));
+  const draw = at => {
+    const paths = lib.coins.map((c, j) => casePath(c, at - lib.first[j], sized[j]));
+    // Both coins count equally: each 12-hour move is measured against the travel expected for that coin.
+    return paths.every(Boolean) && { at, paths, fits: paths.reduce((sum, path, j) => sum + path.at(-1).c / Math.sqrt(sized[j].at(-1).variance), 0) > 0 === up };
+  };
+  let pick = before && before.up === up ? draw(before.at + 1) : null;
+  if (!pick?.fits) { pick = null; let nearest = null; for (const at of cases) { const d = draw(at); if (!d) continue; nearest ??= d; if (d.fits) { pick = d; break; } } pick ??= nearest; }
   if (!pick) return null;
-  const plan = { higher, up, coin: pick.coin, row: pick.row, path: pick.path, caseTime: pick.coin.t0 + pick.row * CANDLE_HOUR };
-  lib.plans.set(key, plan);
+  const plan = { up, at: pick.at, caseTime: pick.at * CANDLE_HOUR, coins: Object.fromEntries(lib.coins.map((c, j) => [c.ccy, { higher: higher[j], majority: higher[j] * 2 > PATTERN_CASES, path: pick.paths[j] }])) };
+  if (settled) lib.plans.set(hour, plan);
   return plan;
 }
 /* Chance that price touches a level within 12 hours. It depends only on the distance measured in expected 12-hour travel;
