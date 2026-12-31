@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Weekly job for Pulse's "similar past cases" (V7.16 and later). Uses Deribit's public API, no key.
+/* Weekly job for Pulse's "similar past cases" (V7.23 and later). Uses Deribit's public API, no key.
    1. Appends closed 1-hour candles to data/candles/<CCY>-<YEAR>.json. Finished years are never rewritten.
    2. Replays the app's own rule (scripts/pattern-core.mjs) for every hour since SCORE_SINCE and counts how it did.
    3. Writes data/candles/manifest.json, which tells Pulse which files exist, their checksums and the score.
@@ -13,7 +13,7 @@ import { PATTERN_FORMAT, decodePatternFile, patternCoin, patternLibrary, pattern
 
 const H = 3600000, PER_UNIT = 100, OVERLAP = 48;
 const START = { BTC: 1534240800000, ETH: 1552568400000 };           // first full hours of BTC-PERPETUAL and ETH-PERPETUAL
-const SCORE_SINCE = Date.UTC(2026, 11, 28), RULE = 'similar-cases-1';   // new rule = new name and a new start date
+const SCORE_SINCE = Date.UTC(2027, 0, 1), RULE = 'similar-cases-2';   // new rule = new name and a new start date
 
 export function encodePatternFile(ccy, t0, rows) {                  // rows: [open, high, low, close]
   const out = { format: PATTERN_FORMAT, ccy, t0, n: rows.length, perUnit: PER_UNIT, gap: [], body: [], upper: [], lower: [] };
@@ -86,17 +86,21 @@ export async function updateCoin(ccy, dir, end, fetchRows = deribitRows) {
   return files;
 }
 /* Replays the app's rule at every hour in [from, to) whose next 12 hours are known. */
-export function replay(lib, from, to) {
+export function replay(lib, from, to, each) {
   const score = { hours: 0, right: 0, up: 0, closes: 0, inRange80: 0 };
-  for (const coin of lib.coins) for (let hour = from; hour < to; hour += H) {
-    const i = (hour - coin.t0) / H;
-    if (i < 200 || i + 12 > coin.n) continue;
-    const candles = Array.from({ length: 200 }, (_, k) => { const j = i - 200 + k; return { t: coin.t0 + j * H, o: coin.o[j], h: coin.h[j], l: coin.l[j], c: coin.c[j] }; });
-    const plan = patternPlan(lib, coin.ccy, candles, hour), start = coin.c[i - 1], end = coin.c[i + 11];
+  for (let hour = from; hour < to; hour += H) {
+    const rows = lib.coins.map(coin => (hour - coin.t0) / H);
+    if (lib.coins.some((coin, j) => rows[j] < 200 || rows[j] + 12 > coin.n)) continue;
+    const candles = Object.fromEntries(lib.coins.map((coin, j) => [coin.ccy, Array.from({ length: 200 }, (_, k) => { const i = rows[j] - 200 + k; return { t: coin.t0 + i * H, o: coin.o[i], h: coin.h[i], l: coin.l[i], c: coin.c[i] }; })]));
+    const plan = patternPlan(lib, candles, hour);
     if (!plan) continue;
-    score.hours++; score.right += plan.up === end > start; score.up += end > start;
-    // A forecast row is the hour after the current one, so its close is the close of candle i + h.
-    for (const f of forecastCandles(coin.ccy, candles, start, hour)) { const j = Math.round((f.t - coin.t0) / H); if (j < coin.n) { score.closes++; score.inRange80 += coin.c[j] >= f.p80[0] && coin.c[j] <= f.p80[1]; } }
+    lib.coins.forEach((coin, j) => {
+      const i = rows[j], start = coin.c[i - 1], end = coin.c[i + 11];
+      score.hours++; score.right += plan.coins[coin.ccy].majority === end > start; score.up += end > start;
+      // A forecast row is the hour after the current one, so its close is the close of candle i + h.
+      for (const f of forecastCandles(coin.ccy, candles[coin.ccy], start, hour)) { const k = Math.round((f.t - coin.t0) / H); if (k < coin.n) { score.closes++; score.inRange80 += coin.c[k] >= f.p80[0] && coin.c[k] <= f.p80[1]; } }
+      each?.(coin.ccy, hour, plan, end / start);
+    });
   }
   return score;
 }
