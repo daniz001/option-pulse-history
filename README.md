@@ -32,3 +32,11 @@ Local run: `node scripts/update-candles.mjs` (Node 20+).
 - `scripts/flow-core.mjs` is copied from Pulse and holds the rule. If the rule changes, give it a new name and start a new flow file, so two rules are never scored together.
 
 Local run: `node scripts/build-flow.mjs` (Node 20+).
+
+## Hourly option chain (for research, not read by Pulse yet)
+
+- `scripts/record-chain.mjs` saves, for BTC and ETH: every listed option with its open interest and mark IV, the forward per expiry, ATM IV, 25-delta risk reversal and butterfly at 1, 3, 7, 14 and 30 days (Pulse V7.24's own formulas), futures open interest, perpetual funding and DVOL. Nothing is saved when a part is missing or stale.
+- The files go to the separate **`snapshots`** branch as `chain/YYYY/MM/DD/HH.json.gz` (UTC), about 19 KB each and at most 170 MB a year. The separate branch keeps `main` small and means the recorder can never collide with the nightly job. Saved hours are never changed.
+- `.github/workflows/hourly-chain.yml` tries three times an hour because GitHub starts scheduled jobs late and skips some. Expect gaps: use the `at` time inside each file, not the file name.
+
+Local run: `node scripts/record-chain.mjs snapshot.json.gz` (Node 20+).

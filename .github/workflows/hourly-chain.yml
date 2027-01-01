@@ -1,0 +1,29 @@
+name: Hourly option chain snapshot
+
+on:
+  schedule:
+    # GitHub starts scheduled jobs late and skips some, so there are three tries an hour.
+    # The first one that works saves the hour, the others stop at the check.
+    - cron: '5,25,45 * * * *'
+  workflow_dispatch: {}
+
+# Least privilege: nothing by default; the job below may only write this repo's contents.
+permissions: {}
+
+concurrency:
+  group: hourly-chain           # its own group and its own branch: it can never hold back or collide with the nightly job
+  cancel-in-progress: false
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write   # only to commit to the "snapshots" branch of this repo
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5   # v4.3.1, pinned by commit
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0, pinned by commit
+        with:
+          node-version: '22'
+      - name: Save this hour to the snapshots branch
+        run: bash scripts/save-snapshot.sh
