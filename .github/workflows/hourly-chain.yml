@@ -2,8 +2,8 @@ name: Hourly option chain snapshot
 
 on:
   schedule:
-    # GitHub starts scheduled jobs late and skips some, so there are three tries an hour.
-    # The first one that works saves the hour, the others stop at the check.
+    # GitHub skips most of these starts (about one in 7 hours came through on 2027-01-02),
+    # so each run stays and saves the next hours too. A start that comes meanwhile waits for it to end.
     - cron: '5,25,45 * * * *'
   workflow_dispatch: {}
 
@@ -17,7 +17,7 @@ concurrency:
 jobs:
   record:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 355   # GitHub's own limit is 360
     permissions:
       contents: write   # only to commit to the "snapshots" branch of this repo
     steps:
@@ -25,5 +25,5 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0, pinned by commit
         with:
           node-version: '22'
-      - name: Save this hour to the snapshots branch
-        run: bash scripts/save-snapshot.sh
+      - name: Save this hour and the next ones to the snapshots branch
+        run: bash scripts/record-hours.sh
